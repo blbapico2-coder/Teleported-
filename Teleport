@@ -1,0 +1,203 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local espEnabled = true
+local trackedCharacters = {}
+
+-- ESP functions
+local function createHighlight(character)
+	if character:FindFirstChildOfClass("Highlight") then
+		character:FindFirstChildOfClass("Highlight"):Destroy()
+	end
+	local highlight = Instance.new("Highlight")
+	highlight.FillColor = Color3.fromRGB(0, 255, 0)
+	highlight.OutlineColor = Color3.fromRGB(0, 255, 0)
+	highlight.FillTransparency = 0.3
+	highlight.OutlineTransparency = 0
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Name = "ESPHighlight"
+	highlight.Parent = character
+	return highlight
+end
+
+local function createNameAndHP(player, character)
+	if character:FindFirstChild("NameBillboard") then
+		character.NameBillboard:Destroy()
+	end
+
+	local head = character:FindFirstChild("Head")
+	if not head then return end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "NameBillboard"
+	billboard.Size = UDim2.new(0, 150, 0, 40)
+	billboard.AlwaysOnTop = true
+	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.Parent = head
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.new(1, 0, 0.5, 0)
+	nameLabel.Position = UDim2.new(0, 0, 0, 0)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Text = player.DisplayName
+	nameLabel.TextColor3 = Color3.fromRGB(0, 0, 0)
+	nameLabel.TextStrokeTransparency = 0.6
+	nameLabel.TextTransparency = 0.2
+	nameLabel.TextScaled = true
+	nameLabel.Font = Enum.Font.SourceSansBold
+	nameLabel.Parent = billboard
+
+	local hpBackground = Instance.new("Frame")
+	hpBackground.Size = UDim2.new(0, 80, 0, 6)
+	hpBackground.Position = UDim2.new(1, 10, 0.25, 0)
+	hpBackground.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+	hpBackground.BorderSizePixel = 0
+	hpBackground.Parent = billboard
+
+	local hpBar = Instance.new("Frame")
+	hpBar.Size = UDim2.new(1, 0, 1, 0)
+	hpBar.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+	hpBar.BorderSizePixel = 0
+	hpBar.Parent = hpBackground
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		local function updateHP()
+			local percent = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+			hpBar.Size = UDim2.new(percent, 0, 1, 0)
+		end
+		updateHP()
+		humanoid:GetPropertyChangedSignal("Health"):Connect(updateHP)
+	end
+
+	return {highlight = character:FindFirstChild("ESPHighlight"), billboard = billboard}
+end
+
+local function applyESP()
+	for _, player in pairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character then
+			local highlight = createHighlight(player.Character)
+			local billboards = createNameAndHP(player, player.Character)
+			trackedCharacters[player] = {highlight = highlight, billboard = billboards.billboard}
+		end
+
+		player.CharacterAdded:Connect(function(character)
+			task.wait(0.5)
+			if player ~= LocalPlayer then
+				local highlight = createHighlight(character)
+				local billboards = createNameAndHP(player, character)
+				trackedCharacters[player] = {highlight = highlight, billboard = billboards.billboard}
+			end
+		end)
+	end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	if player ~= LocalPlayer then
+		player.CharacterAdded:Connect(function(character)
+			task.wait(0.5)
+			local highlight = createHighlight(character)
+			local billboards = createNameAndHP(player, character)
+			trackedCharacters[player] = {highlight = highlight, billboard = billboards.billboard}
+		end)
+	end
+end)
+
+-- Toggle ESP
+local function toggleESP()
+	espEnabled = not espEnabled
+	for _, objs in pairs(trackedCharacters) do
+		if objs.highlight then objs.highlight.Enabled = espEnabled end
+		if objs.billboard then objs.billboard.Enabled = espEnabled end
+	end
+end
+
+-- UI
+local screenGui = Instance.new("ScreenGui")
+screenGui.ResetOnSpawn = false
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ESP Toggle Button
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 120, 0, 40)
+toggleButton.Position = UDim2.new(0, 20, 0, 20)
+toggleButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Text = "ESP ON/OFF"
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextScaled = true
+toggleButton.Parent = screenGui
+toggleButton.MouseButton1Click:Connect(toggleESP)
+
+-- Teleport UI
+local selectedPlayer = nil
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 200, 0, 200)
+frame.Position = UDim2.new(0, 20, 0, 70)
+frame.BackgroundColor3 = Color3.fromRGB(70,70,70)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+
+local scrolling = Instance.new("ScrollingFrame")
+scrolling.Size = UDim2.new(1, 0, 1, 0)
+scrolling.CanvasSize = UDim2.new(0,0,0,0)
+scrolling.ScrollBarThickness = 6
+scrolling.Parent = frame
+
+local uiList = Instance.new("UIListLayout")
+uiList.Padding = UDim.new(0,5)
+uiList.Parent = scrolling
+
+local tpButton = Instance.new("TextButton")
+tpButton.Size = UDim2.new(0, 80, 0, 30)
+tpButton.Position = UDim2.new(0, 230, 0, 70)
+tpButton.Text = "Teleport"
+tpButton.Font = Enum.Font.SourceSansBold
+tpButton.TextScaled = true
+tpButton.BackgroundColor3 = Color3.fromRGB(50,50,50)
+tpButton.TextColor3 = Color3.fromRGB(255,255,255)
+tpButton.Parent = screenGui
+
+local function updatePlayerList()
+	-- Clear previous
+	for _, child in pairs(scrolling:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+	local totalHeight = 0
+	for _, player in pairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, 0, 0, 30)
+			btn.BackgroundColor3 = Color3.fromRGB(100,100,100)
+			btn.TextColor3 = Color3.fromRGB(255,255,255)
+			btn.Font = Enum.Font.SourceSansBold
+			btn.TextScaled = true
+			btn.Text = player.DisplayName
+			btn.Parent = scrolling
+
+			btn.MouseButton1Click:Connect(function()
+				selectedPlayer = player
+			end)
+			totalHeight = totalHeight + 35
+		end
+	end
+	scrolling.CanvasSize = UDim2.new(0,0,0,totalHeight)
+end
+
+-- Update player list on join/leave
+Players.PlayerAdded:Connect(updatePlayerList)
+Players.PlayerRemoving:Connect(updatePlayerList)
+updatePlayerList()
+
+-- Teleport button
+tpButton.MouseButton1Click:Connect(function()
+	if selectedPlayer and selectedPlayer.Character and selectedPlayer.Character:FindFirstChild("HumanoidRootPart") then
+		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.CFrame = selectedPlayer.Character.HumanoidRootPart.CFrame + Vector3.new(0,3,0)
+		end
+	end
+end)
+
+applyESP()
